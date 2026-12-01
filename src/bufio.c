@@ -395,6 +395,22 @@ static inline int safe_poll(struct pollfd fds[], nfds_t nfds, int timeout, bufio
 }
 
 
+// Sets the status of stream after safe_poll() did not report the requested
+// event. Has to be called before errno is modified. Checks rc first because
+// revents is stale if poll failed.
+static inline void set_poll_status(bufio_stream *stream, int rc, short revents)
+{
+  if (rc == -1)
+    stream->status = -errno;
+  else if (rc == 0)
+    stream->status = BUFIO_TIMEDOUT;
+  else if (revents & POLLHUP)
+    stream->status = BUFIO_EPIPE;
+  else  // POLLERR or POLLNVAL
+    stream->status = -EIO;  // EIO comes closest to "an exceptional condition"
+}
+
+
 // A 0-byte read on a regular file or (character or block) device (e.g.
 // stdin redirected from a file or /dev/null) always means EOF. This is checked
 // with fstat rather than poll: on macOS, poll() on /dev/null doesn't report
@@ -548,6 +564,7 @@ static int accept_socket(bufio_stream *stream, int timeout, const char* info)
     }
 
     if (rc < 0) {
+      stream->status = -errno;
       log1string(info, "listen error ... ", strerror(errno));
       return -1;
     }
@@ -1277,19 +1294,12 @@ and the status code of the stream was set.
            (poll_rc = safe_poll(&poll_in, 1, stream->io_timeout_ms, stream->type)) == 1 &&
            poll_in.revents & POLLIN);
 
-  bufio_release_read_lock(stream);
-
-  if (remaining_bytes == 0)
-    return size;
-
-  if (poll_in.revents & POLLHUP)
-    stream->status = BUFIO_EPIPE;
-  else if (poll_in.revents & POLLERR)
-    stream->status = -EIO;  // EIO comes closest to "an exceptional condition"
-  else if (poll_rc == 0) {
-    debug_print("timeout with %zu remaining bytes (%zu bytes requested, timeout=%d)", remaining_bytes, size, stream->io_timeout_ms);
-    stream->status = BUFIO_TIMEDOUT;
+  if (remaining_bytes > 0) {
+    set_poll_status(stream, poll_rc, poll_in.revents);
+    debug_print("poll returned %d with %zu remaining bytes (%zu bytes requested, timeout=%d)", poll_rc, remaining_bytes, size, stream->io_timeout_ms);
   }
+
+  bufio_release_read_lock(stream);
 
   return size - remaining_bytes;
 }
@@ -1397,14 +1407,8 @@ error has occured and the status code of the stream was set.
     if (remaining_bytes == 0)
       return size;
 
-    debug_print("error in direct write -- %s", strerror(errno));
-
-    if (poll_out.revents & POLLHUP)
-      stream->status = BUFIO_EPIPE;
-    else if (poll_out.revents & POLLERR)
-      stream->status = -EIO;  // comes closest to "an exceptional condition"
-    else if (poll_rc == 0)
-      stream->status = BUFIO_TIMEDOUT;
+    set_poll_status(stream, poll_rc, poll_out.revents);
+    debug_print("error in direct write -- %s", bufio_status_str(stream));
 
     return size - remaining_bytes;
   }
@@ -1464,19 +1468,15 @@ error has occured and the status code of the stream was set.
            (poll_rc = safe_poll(&poll_out, 1, stream->io_timeout_ms, stream->type)) == 1 &&
            poll_out.revents == POLLOUT);
 
+  if (remaining_bytes > 0)
+    set_poll_status(stream, poll_rc, poll_out.revents);
+
   bufio_consume_output(stream, output_buffer_head);
 
   if (remaining_bytes == 0)
     return size;
 
-  debug_print("error");
-
-  if (poll_out.revents & POLLHUP)
-    stream->status = BUFIO_EPIPE;
-  else if (poll_out.revents & POLLERR)
-    stream->status = -EIO;  // comes closest to "an exceptional condition"
-  else if (poll_rc == 0)
-    stream->status = BUFIO_TIMEDOUT;
+  debug_print("error in scattered write -- %s", bufio_status_str(stream));
 
   return (remaining_bytes > size) ? 0 : (size - remaining_bytes);
 }
@@ -1559,20 +1559,13 @@ of the stream was set.
            (poll_rc = safe_poll(&poll_out, 1, stream->io_timeout_ms, stream->type)) == 1 &&
            poll_out.revents == POLLOUT);
 
+  if (output_buffer_head != stream->output_buffer_tail)
+    set_poll_status(stream, poll_rc, poll_out.revents);
+
   bufio_consume_output(stream, output_buffer_head);
   bufio_release_write_lock(stream);
 
-  if (stream->output_buffer_tail == 0)
-    return 0;
-
-  if (poll_out.revents & POLLHUP)
-    stream->status = BUFIO_EPIPE;
-  else if (poll_out.revents & POLLERR)
-    stream->status = -EIO;  // comes closest to "an exceptional condition"
-  else if (poll_rc == 0)
-    stream->status = BUFIO_TIMEDOUT;
-
-  return -1;
+  return (stream->output_buffer_tail == 0) ? 0 : -1;
 }
 
 
@@ -1689,6 +1682,13 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
   assert(stream->input_buffer_size > 0 &&
          stream->input_buffer_size - stream->input_buffer_tail > 0);
 
+  struct timespec deadline = { 0, 0 };
+  if (timeout > 0) {
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    deadline = timespec_add_ms(deadline, timeout);
+  }
+
+  int polled = 0;  // poll() has reported POLLIN
   size_t read_size = stream->input_buffer_size - stream->input_buffer_tail;
   while (1) {
     if (bufio_try_read_lock(stream, read_size) != 1) {
@@ -1735,7 +1735,7 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
       return -1;  // Stream error
     }
 
-    if (timeout == 0) {
+    if (timeout == 0 || (polled && nbytes == 0)) {
       stream->status = (nbytes == 0) ? BUFIO_EOF : BUFIO_TIMEDOUT;
 
       debug_print("no data, skipping poll (nbytes: %zi, read_errno: %i - %s)", nbytes, read_errno, strerror(read_errno));
@@ -1753,19 +1753,20 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
       poll_in.revents = 0;
 
       int rc = safe_poll(&poll_in, 1, timeout, stream->type);
-      if (rc == 0) {
-        stream->status = BUFIO_TIMEDOUT;
-        return 0;  // Timeout
-      } else if (rc > 0 && (poll_in.revents & POLLIN)) {
-        return bufio_wait(stream, 0);  // data could be present, but only a call to read() tells us if this is true (esp. in TCP hangup conditions)
-      } else {
-        if (poll_in.revents & POLLHUP)
-          stream->status = BUFIO_EPIPE;
-        else  // typically POLLERR
-          stream->status = -EIO;  // comes closes to "an exceptional condition"
-
-        return -1;  // Stream error
+      if (rc != 1 || !(poll_in.revents & POLLIN)) {
+        set_poll_status(stream, rc, poll_in.revents);
+        return (rc == 0) ? 0 : -1;  // Timeout or stream error
       }
+
+      // Data could be present, but only a call to read() tells us if this is
+      // true (TCP hangup, or another reader was faster). In the latter case,
+      // continue to wait for the rest of the timeout.
+      polled = 1;
+      if (timeout > 0) {
+        long remaining_ms = ms_until_deadline(&deadline);
+        timeout = (remaining_ms > 0) ? (int) remaining_ms : 0;
+      }
+      continue;
     }
 
     // Reached end-of-file; poll won't work in this case, so sleep and retry

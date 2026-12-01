@@ -61,3 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bufio_wait` returning 0 without setting `BUFIO_TIMEDOUT` if no data is present
   when polling with a timeout of 0 or if no client has connected to a
   `tcp://serve` stream.
+- Reads, writes, flushes and `bufio_wait` on a `tcp://serve` stream failing
+  without setting the stream status if `poll` itself failed.
+- `bufio_wait` returning before the timeout expired (even for a timeout of -1) if
+  `poll` reported data which was no longer available, e.g., because another
+  reader of the same pipe took it.
