@@ -50,5 +50,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reads and waits on named pipes timing out on macOS although data arrived
   (works around a `poll` bug).
 - `bufio_wait(stream, -1)` on an EOF stream passing a negative value to `usleep`.
+- Incomplete release of file locks after transferring more than 2 GiB.
 - Wrong operator precedence when checking the result of `stat` in `bufio_open`.
 - Extensive TCP tests timing out under meson.
