@@ -54,3 +54,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong operator precedence when checking the result of `stat` in `bufio_open`.
 - Extensive TCP tests timing out under meson.
 - Avoid double close and set stream status when accepting a connection fails.
+- `bufio_wait` leaving a read lock on the data read from a locked file.

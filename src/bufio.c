@@ -1696,6 +1696,8 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
                           read_size);
 
     int read_errno = errno;  // Store errno before calling bufio_release_read_lock
+    if (nbytes > 0)
+      stream->read_lock_offset += nbytes;  // Unlock has to include the bytes read
     bufio_release_read_lock(stream);
 
     if (nbytes > 0) {
@@ -1703,7 +1705,6 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
       debug_print("read %zu bytes", (size_t) nbytes);
       stream->input_buffer_tail += nbytes;
       stream->input_buffer_fill += nbytes;
-      stream->read_lock_offset += nbytes;
       return 1;  // Data present
     }
 
