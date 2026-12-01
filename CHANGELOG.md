@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Data written twice after a partially completed flush or write.
 - Enforced the TCP connect timeout for hosts that drop SYNs, which previously
   caused system-dependent, very long delays.
 - Reads and waits on named pipes timing out on macOS although data arrived
