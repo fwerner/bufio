@@ -134,7 +134,7 @@ static inline void stop_timer(struct itimerval *otimer, struct sigaction *oact)
   If timeout >0, temporarily removes any previously set realtime
   interval timer (ITIMER_REAL).
 */
-static int bufio_lock(bufio_stream *s, int lock_type, size_t start, size_t length,
+static int bufio_lock(bufio_stream *s, int lock_type, off_t start, off_t length,
                       short offset, int timeout)
 {
   int with_timeout = timeout > 0;

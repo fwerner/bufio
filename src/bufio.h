@@ -15,6 +15,7 @@
 #define __BUFIO_H__
 
 #include <stdio.h>
+#include <sys/types.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -50,10 +51,10 @@ typedef struct {
                // fopen(3) for a complete list of possible values
   int fd;      // File descriptor
   int has_write_lock;     // Process holds write lock after previous end of file
-  int write_lock_offset;  // Number of bytes written since acquisition of write
+  off_t write_lock_offset;  // Number of bytes written since acquisition of write
                           // lock
   int has_read_lock;      // Process holds read lock of the region-to-read
-  int read_lock_offset;   // Number of bytes read since acquisition of read lock
+  off_t read_lock_offset;   // Number of bytes read since acquisition of read lock
   int io_timeout_ms;      // Timeout for I/O and poll operations in ms
   char *input_buffer_base;    // Pointer to input buffer
   size_t input_buffer_size;   // Size of input buffer
