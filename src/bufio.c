@@ -470,6 +470,17 @@ static inline void *bufio_memcpy(void *dst, const void *src, size_t n)
 }
 
 
+// Removes the first size bytes from the output buffer. Required on every exit
+// after writing a part of the buffer to avoid writing this part again on the
+// next flush.
+static inline void bufio_consume_output(bufio_stream *stream, size_t size)
+{
+  stream->output_buffer_tail -= size;
+  memmove(stream->output_buffer_base, stream->output_buffer_base + size,
+          stream->output_buffer_tail);
+}
+
+
 /*
   Sets the buffer size to size bytes. If size is zero, a default size will be
   used. For bidirectional streams, symmetric buffers are set up. Any buffered
@@ -1413,6 +1424,7 @@ error has occured and the status code of the stream was set.
 
       // Normalize EPIPE to the enum so bufio_status_str() stays locale-independent.
       stream->status = (errno == EPIPE) ? BUFIO_EPIPE : -errno;
+      bufio_consume_output(stream, output_buffer_head);
       return (remaining_bytes > size) ? 0 : (size - remaining_bytes);
     }
 
@@ -1447,6 +1459,8 @@ error has occured and the status code of the stream was set.
   } while (remaining_bytes > 0 &&
            (poll_rc = safe_poll(&poll_out, 1, stream->io_timeout_ms, stream->type)) == 1 &&
            poll_out.revents == POLLOUT);
+
+  bufio_consume_output(stream, output_buffer_head);
 
   if (remaining_bytes == 0)
     return size;
@@ -1523,6 +1537,7 @@ of the stream was set.
 
       // Normalize EPIPE to the enum so bufio_status_str() stays locale-independent.
       stream->status = (errno == EPIPE) ? BUFIO_EPIPE : -errno;
+      bufio_consume_output(stream, output_buffer_head);
       bufio_release_write_lock(stream);
       return -1;
     }
@@ -1536,12 +1551,11 @@ of the stream was set.
            (poll_rc = safe_poll(&poll_out, 1, stream->io_timeout_ms, stream->type)) == 1 &&
            poll_out.revents == POLLOUT);
 
+  bufio_consume_output(stream, output_buffer_head);
   bufio_release_write_lock(stream);
 
-  if (output_buffer_head == stream->output_buffer_tail) {
-    stream->output_buffer_tail = 0;
+  if (stream->output_buffer_tail == 0)
     return 0;
-  }
 
   if (poll_out.revents & POLLHUP)
     stream->status = BUFIO_EPIPE;
