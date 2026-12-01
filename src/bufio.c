@@ -555,12 +555,13 @@ static int accept_socket(bufio_stream *stream, int timeout, const char* info)
     socklen_t address_size = sizeof(client_address);
     int cs = accept(stream->fd, (struct sockaddr *) &client_address, &address_size);
     unsigned char *sa = (unsigned char *) &client_address.sin_addr.s_addr;
-    close(stream->fd);
     if (cs < 0) {
+      stream->status = -errno;
       log1string(info, "accept failed ...", strerror(errno));
       return -1;
     }
 
+    close(stream->fd);
     stream->fd = cs;
     ignore_sigpipe(stream->fd);
     set_nonblocking(stream->fd);

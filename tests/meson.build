@@ -27,6 +27,7 @@ bufio_test_tcp_invalid_host = executable('bufio_test_tcp_invalid_host', 'bufio_t
 bufio_test_tcp_listen_timeout = executable('bufio_test_tcp_listen_timeout', 'bufio_test_tcp_listen_timeout.c', include_directories : bufio_inc, link_with : bufio_lib)
 bufio_test_tcp_zero_timeout = executable('bufio_test_tcp_zero_timeout', 'bufio_test_tcp_zero_timeout.c', include_directories : bufio_inc, link_with : bufio_lib)
 bufio_test_tcp_infinite_timeout = executable('bufio_test_tcp_infinite_timeout', 'bufio_test_tcp_infinite_timeout.c', include_directories : bufio_inc, link_with : bufio_lib)
+bufio_test_tcp_accept_error = executable('bufio_test_tcp_accept_error', 'bufio_test_tcp_accept_error.c', include_directories : bufio_inc, link_with : bufio_lib)
 
 # test('bufio_test_follow_chunk', bufio_test_follow_chunk, is_parallel : false, suite: ['all', 'default'])
 test('bufio_test_follow', bufio_test_follow, is_parallel : false, suite: ['all', 'default'])
@@ -55,6 +56,7 @@ test('bufio_test_tcp_invalid_host', bufio_test_tcp_invalid_host, is_parallel : f
 test('bufio_test_tcp_listen_timeout', bufio_test_tcp_listen_timeout, is_parallel : false, suite: ['all', 'default'])
 test('bufio_test_tcp_zero_timeout', bufio_test_tcp_zero_timeout, is_parallel : false, suite: ['all', 'default'])
 test('bufio_test_tcp_infinite_timeout', bufio_test_tcp_infinite_timeout, is_parallel : false, suite: ['all', 'default'])
+test('bufio_test_tcp_accept_error', bufio_test_tcp_accept_error, is_parallel : false, suite: ['all', 'default'])
 
 test('bufio_test_wait_on_tcpclose', bufio_test_wait_on_tcpclose, is_parallel : false, timeout : 300, suite: ['all', 'extensive'])
 test('bufio_test_wait_on_tcpclose_with_pending_data', bufio_test_wait_on_tcpclose_with_pending_data, is_parallel : false, timeout : 300, suite: ['all', 'extensive'])
