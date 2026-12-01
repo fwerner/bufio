@@ -645,9 +645,11 @@ avoid resolution entirely -- it is recognised without consulting the resolver.
 Locked files are handled in the following way: bufio_write acquires an exclusive
 region lock from the current position until infinity. To minimise overhead, the
 lock is not released immediately, so that subsequent write operations can reuse
-the lock. bufio_flush releases the exclusive lock. bufio_read and bufio_wait
-try to obtain a shared lock of the appropriate length (requested bytes or a
-single byte) for each read that is issued.
+the lock. bufio_flush (and bufio_close) acquires the lock if it is not held yet
+and releases it afterwards. This may block if another process holds a lock, see
+bufio_timeout. bufio_read and bufio_wait try to obtain a shared lock of the
+appropriate length (requested bytes or a single byte) for each read that is
+issued.
 
 The mem://<pointer>/<size> target enables I/O without buffering and does not
 write to a stream. It reads to or writes from an externally allocated block of
@@ -1518,6 +1520,10 @@ of the stream was set.
     bufio_release_write_lock(stream);
     return 0;
   }
+
+  // Data which has only been buffered so far is not covered by a lock yet
+  if (bufio_acquire_write_lock(stream) != 1)
+    return -1;
 
   debug_print("flushing %zu bytes", stream->output_buffer_tail);
 
