@@ -58,3 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Avoid double close and set stream status when accepting a connection fails.
 - `bufio_wait` leaving a read lock on the data read from a locked file.
 - Flushing buffered data to a locked file without acquiring the write lock.
+- `bufio_wait` returning 0 without setting `BUFIO_TIMEDOUT` if no data is present
+  when polling with a timeout of 0 or if no client has connected to a
+  `tcp://serve` stream.
