@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while the stream is open and the original flags are restored on close.
 - `bufio_status_str` returns "broken pipe" for `BUFIO_EPIPE`.
 - Enabling non-blocking mode preserves existing file status flags.
+- **Breaking:** `bufio_flush` and `bufio_close` on a locked file wait for the
+  write lock (up to the I/O timeout, indefinitely by default).
 
 ### Fixed
 
@@ -54,3 +56,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong operator precedence when checking the result of `stat` in `bufio_open`.
 - Extensive TCP tests timing out under meson.
 - Avoid double close and set stream status when accepting a connection fails.
+- `bufio_wait` leaving a read lock on the data read from a locked file.
+- Flushing buffered data to a locked file without acquiring the write lock.
