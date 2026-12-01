@@ -542,6 +542,7 @@ static int accept_socket(bufio_stream *stream, int timeout, const char* info)
 
     int rc = safe_poll(&poll_in, 1, timeout, stream->type);
     if (rc == 0) {
+      stream->status = BUFIO_TIMEDOUT;
       logstring(info, "listen timeout");
       return 0;
     }
@@ -1735,8 +1736,7 @@ input buffers. If the value of timeout is -1, the poll blocks indefinitely.
     }
 
     if (timeout == 0) {
-      if (nbytes == 0)
-        stream->status = BUFIO_EOF;
+      stream->status = (nbytes == 0) ? BUFIO_EOF : BUFIO_TIMEDOUT;
 
       debug_print("no data, skipping poll (nbytes: %zi, read_errno: %i - %s)", nbytes, read_errno, strerror(read_errno));
       return 0;  // No data present
